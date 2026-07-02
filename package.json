@@ -1,0 +1,166 @@
+import React, { useRef, useState, useEffect } from "react";
+import { View, Text, Image, ScrollView, TouchableOpacity, StyleSheet, Dimensions } from "react-native";
+
+const { width } = Dimensions.get("window");
+const SLIDE_INTERVAL = 3000; // troca de imagem a cada 3 segundos
+
+// Componente reutilizável de carrossel. Recebe via PROPS:
+// - slides: cada slide é { title, text, image }
+// - onPressCta: função chamada ao tocar em "Ver Catálogo" (opcional)
+export default function BannerCarousel({ slides, onPressCta }) {
+  const scrollRef = useRef(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
+
+  function goToSlide(index) {
+    const safeIndex = (index + slides.length) % slides.length; // dá a volta nas pontas
+    scrollRef.current?.scrollTo({ x: safeIndex * width, animated: true });
+    setCurrentIndex(safeIndex);
+  }
+
+  // Troca de slide sozinho, de tempos em tempos.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentIndex((prevIndex) => {
+        const nextIndex = (prevIndex + 1) % slides.length;
+        scrollRef.current?.scrollTo({ x: nextIndex * width, animated: true });
+        return nextIndex;
+      });
+    }, SLIDE_INTERVAL);
+
+    return () => clearInterval(timer); // limpa o timer ao sair da tela
+  }, [slides.length]);
+
+  // Se o usuário arrastar manualmente, atualiza as bolinhas certinho.
+  function handleScrollEnd(event) {
+    const index = Math.round(event.nativeEvent.contentOffset.x / width);
+    setCurrentIndex(index);
+  }
+
+  const activeSlide = slides[currentIndex];
+
+  return (
+    <View style={styles.wrapper}>
+      <View>
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onMomentumScrollEnd={handleScrollEnd}
+        >
+          {slides.map((slide, index) => (
+            <View key={index} style={styles.slide}>
+              <Image source={{ uri: slide.image }} style={styles.image} />
+            </View>
+          ))}
+        </ScrollView>
+
+        {/* Texto + botão do slide ativo, sobreposto na imagem */}
+        <View style={styles.overlay}>
+          <Text style={styles.title}>{activeSlide.title}</Text>
+          <Text style={styles.text}>{activeSlide.text}</Text>
+          {onPressCta && (
+            <TouchableOpacity onPress={onPressCta}>
+              <Text style={styles.ctaLink}></Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Setas de navegação manual */}
+        <TouchableOpacity style={styles.arrowLeft} onPress={() => goToSlide(currentIndex - 1)}>
+          <Text style={styles.arrowText}>‹</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.arrowRight} onPress={() => goToSlide(currentIndex + 1)}>
+          <Text style={styles.arrowText}>›</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Bolinhas indicando qual slide está ativo - numa faixa separada
+          abaixo da imagem, sem sobrepor o texto do banner */}
+      <View style={styles.dotsRow}>
+        {slides.map((_, index) => (
+          <TouchableOpacity key={index} onPress={() => goToSlide(index)}>
+            <View style={[styles.dot, index === currentIndex && styles.dotActive]} />
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrapper: {
+    width: "100%",
+  },
+  slide: {
+    width,
+    height: 220,
+  },
+  image: {
+    width: "100%",
+    height: "100%",
+    resizeMode: "cover",
+  },
+  overlay: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
+  title: {
+    color: "#fff",
+    fontSize: 24,
+    fontWeight: "900",
+    letterSpacing: 0.5,
+  },
+  text: {
+    color: "#ddd",
+    fontSize: 13,
+    marginTop: 4,
+  },
+  ctaLink: {
+    color: "#6fb3ff",
+    fontSize: 13,
+    marginTop: 6,
+    textDecorationLine: "underline",
+  },
+  arrowLeft: {
+    position: "absolute",
+    left: 8,
+    top: "45%",
+    padding: 6,
+  },
+  arrowRight: {
+    position: "absolute",
+    right: 8,
+    top: "45%",
+    padding: 6,
+  },
+  arrowText: {
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 32,
+    fontWeight: "300",
+  },
+  dotsRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    paddingVertical: 10,
+    backgroundColor: "#150408",
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "rgba(255,255,255,0.4)",
+    marginHorizontal: 4,
+  },
+  dotActive: {
+    backgroundColor: "#e8332c",
+    width: 9,
+    height: 9,
+  },
+});

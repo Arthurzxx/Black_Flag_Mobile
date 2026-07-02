@@ -1,0 +1,313 @@
+import React, { useState, useEffect } from "react";
+import {
+  View,
+  Text,
+  Image,
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  Dimensions,
+  Modal,
+  TextInput,
+  Alert,
+} from "react-native";
+import Navbar from "../components/Navbar";
+import { useUser } from "../context/UserContext";
+import { gamesList } from "../data/gamesList";
+
+const { width } = Dimensions.get("window");
+
+const ITEMS_PER_PAGE = 4; // quantos jogos aparecem por página
+
+export default function Games({ navigation, route }) {
+  // As reviews agora vêm do contexto global, que já lê/salva no AsyncStorage.
+  // Assim elas continuam existindo mesmo depois de fechar o app, e também
+  // aparecem certinho na tela de Perfil.
+  const { reviews, saveReview } = useUser();
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedGame, setSelectedGame] = useState(null);
+  const [rating, setRating] = useState(0);
+  const [review, setReview] = useState("");
+
+  // Texto de busca que veio da barra de pesquisa da Navbar (opcional).
+  const searchQuery = route?.params?.searchQuery?.trim().toLowerCase() || "";
+
+  const filteredGames = searchQuery
+    ? gamesList.filter((game) => game.title.toLowerCase().includes(searchQuery))
+    : gamesList;
+
+  // ---- PAGINAÇÃO ----
+  const [currentPage, setCurrentPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(filteredGames.length / ITEMS_PER_PAGE));
+
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const gamesOnPage = filteredGames.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+
+  function goToPreviousPage() {
+    setCurrentPage((page) => Math.max(page - 1, 1));
+  }
+
+  function goToNextPage() {
+    setCurrentPage((page) => Math.min(page + 1, totalPages));
+  }
+
+  // Toda vez que o usuário faz uma nova busca, volta pra primeira página.
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery]);
+  // ---------------------
+
+  const openModal = (game) => {
+    const existing = reviews[game.id];
+    setSelectedGame(game);
+    setRating(existing?.rating || 0);
+    setReview(existing?.review || "");
+    setModalVisible(true);
+  };
+
+  const closeModal = () => {
+    setModalVisible(false);
+    setSelectedGame(null);
+  };
+
+  const handleSave = () => {
+    if (rating === 0) {
+      Alert.alert("Selecione uma nota", "Escolha de 1 a 5 estrelas antes de salvar.");
+      return;
+    }
+
+    saveReview(selectedGame.id, rating, review);
+    closeModal();
+  };
+
+  return (
+    <View style={styles.container}>
+      <Navbar navigation={navigation} />
+
+      <FlatList
+        contentContainerStyle={styles.containerContent}
+        ListHeaderComponent={
+          <Text style={styles.title}>
+            {searchQuery ? `Resultados para "${route.params.searchQuery}"` : "Todos os jogos"}
+          </Text>
+        }
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>Nenhum jogo encontrado com esse nome.</Text>
+        }
+        data={gamesOnPage}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => {
+          const myReview = reviews[item.id];
+
+          return (
+            <TouchableOpacity style={styles.card} onPress={() => openModal(item)}>
+              <Image source={{ uri: item.image }} style={styles.cardImage} />
+              <Text style={styles.cardTitle}>{item.title}</Text>
+
+              {myReview ? (
+                <Text style={styles.cardRating}>
+                  {"★".repeat(myReview.rating) + "☆".repeat(5 - myReview.rating)}
+                </Text>
+              ) : (
+                <Text style={styles.cardNoRating}>Avaliar este jogo</Text>
+              )}
+            </TouchableOpacity>
+          );
+        }}
+        ListFooterComponent={
+          <View style={styles.pagination}>
+            <TouchableOpacity
+              style={[styles.pageButton, currentPage === 1 && styles.pageButtonDisabled]}
+              onPress={goToPreviousPage}
+              disabled={currentPage === 1}
+            >
+              <Text style={styles.pageButtonText}>← Anterior</Text>
+            </TouchableOpacity>
+
+            <Text style={styles.pageIndicator}>
+              Página {currentPage} de {totalPages}
+            </Text>
+
+            <TouchableOpacity
+              style={[styles.pageButton, currentPage === totalPages && styles.pageButtonDisabled]}
+              onPress={goToNextPage}
+              disabled={currentPage === totalPages}
+            >
+              <Text style={styles.pageButtonText}>Próximo →</Text>
+            </TouchableOpacity>
+          </View>
+        }
+      />
+
+      {/* MODAL DE AVALIAÇÃO */}
+      <Modal visible={modalVisible} animationType="slide" transparent onRequestClose={closeModal}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            {selectedGame && (
+              <>
+                <Image source={{ uri: selectedGame.image }} style={styles.modalImage} />
+                <Text style={styles.modalTitle}>{selectedGame.title}</Text>
+
+                <Text style={styles.label}>Sua nota</Text>
+                <View style={styles.starsRow}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <TouchableOpacity key={star} onPress={() => setRating(star)}>
+                      <Text style={styles.star}>{star <= rating ? "★" : "☆"}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={styles.label}>Sua resenha</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Escreva o que achou do jogo..."
+                  placeholderTextColor="#999"
+                  multiline
+                  numberOfLines={4}
+                  value={review}
+                  onChangeText={setReview}
+                />
+
+                <View style={styles.modalButtons}>
+                  <TouchableOpacity style={styles.cancelButton} onPress={closeModal}>
+                    <Text style={styles.cancelButtonText}>Cancelar</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity style={styles.saveButton} onPress={handleSave}>
+                    <Text style={styles.saveButtonText}>Salvar</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#150408" },
+  containerContent: { paddingBottom: 20 },
+  title: {
+    fontSize: 20,
+    fontWeight: "800",
+    textAlign: "center",
+    marginVertical: 20,
+    color: "#fff",
+  },
+  emptyText: {
+    color: "#aaa",
+    fontStyle: "italic",
+    textAlign: "center",
+    marginTop: 10,
+  },
+  card: {
+    backgroundColor: "#26090f",
+    margin: 10,
+    padding: 15,
+    borderRadius: 12,
+    elevation: 4,
+    alignItems: "center",
+  },
+  cardImage: {
+    width: width * 0.8,
+    height: 220,
+    borderRadius: 10,
+    resizeMode: "cover",
+    alignSelf: "center",
+  },
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginVertical: 10,
+    textAlign: "center",
+    color: "#fff",
+  },
+  cardRating: { fontSize: 16, color: "#f5a623" },
+  cardNoRating: { fontSize: 14, color: "#aaa", fontStyle: "italic" },
+
+  pagination: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    marginTop: 10,
+    marginBottom: 20,
+  },
+  pageButton: {
+    backgroundColor: "#6200ea",
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+  },
+  pageButtonDisabled: {
+    backgroundColor: "#4a4a4a",
+  },
+  pageButtonText: {
+    color: "#fff",
+    fontWeight: "600",
+  },
+  pageIndicator: {
+    color: "#fff",
+    fontSize: 14,
+  },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+  },
+  modalContent: {
+    backgroundColor: "#26090f",
+    borderRadius: 16,
+    padding: 20,
+    maxHeight: "85%",
+  },
+  modalImage: { width: "100%", height: 160, borderRadius: 10, resizeMode: "cover" },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: "bold",
+    color: "#fff",
+    textAlign: "center",
+    marginVertical: 10,
+  },
+  label: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#fff",
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  starsRow: { flexDirection: "row", justifyContent: "center", marginBottom: 6 },
+  star: { fontSize: 32, color: "#f5a623", marginHorizontal: 4 },
+  input: {
+    backgroundColor: "#3b0a14",
+    borderRadius: 10,
+    padding: 10,
+    color: "#fff",
+    textAlignVertical: "top",
+    minHeight: 80,
+    fontSize: 14,
+  },
+  modalButtons: { flexDirection: "row", justifyContent: "space-between", marginTop: 16 },
+  cancelButton: {
+    flex: 1,
+    backgroundColor: "#2a0810",
+    padding: 12,
+    borderRadius: 10,
+    alignItems: "center",
+    marginRight: 8,
+  },
+  cancelButtonText: { color: "#fff", fontWeight: "600" },
+  saveButton: {
+    flex: 1,
+    backgroundColor: "#6200ea",
+    padding: 12,
+    borderRadius: 10,
+    alignItems: "center",
+    marginLeft: 8,
+  },
+  saveButtonText: { color: "#fff", fontWeight: "bold" },
+});
